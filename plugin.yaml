@@ -1,0 +1,27 @@
+name: domguard
+version: 0.1.0
+manifest_version: 2
+description: >-
+  Deterministic Playwright layout physics, anti-cloaking, composited WCAG 2.1
+  contrast, and byte-exact fact-preservation checks wrapping mellow-sh/domguard.
+author: "mellow-sh"
+license: MIT
+homepage: https://github.com/mellow-sh/hermes-domguard
+requires_hermes: ">=1.1.0"
+tags: [playwright, layout, wcag, accessibility, testing, verification, html]
+provides_tools:
+  - domguard_check
+  - domguard_diff_facts
+config_schema:
+  domguard_bin:
+    type: str
+    default: ""
+    description: "Optional path to the domguard executable. Empty resolves `domguard` on PATH or `python -m domguard.cli`."
+  timeout_seconds:
+    type: int
+    default: 120
+    description: "Per-call subprocess timeout in seconds (10-600)."
+  default_viewports:
+    type: list
+    default: ["1440x900", "1024x768", "390x844"]
+    description: "Default WxH viewports used when a check call omits viewports."
