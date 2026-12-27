@@ -23,10 +23,12 @@ class CheckParams(ToolParams):
         min_length=1,
         description=(
             "Local HTML file path, static site directory path, or http(s) URL to check. "
-            "Note: domguard v0.1.0 serves a single file's entire parent directory (and a "
-            "directory target's full tree, directory listings, and followed symlinks over "
-            "loopback HTTP; offline=true blocks escaping symlinks) without per-file read-policy "
-            "checks."
+            "Note: in domguard v0.1.0 with offline=false, both single local HTML files "
+            "(html_path.parent) and directory targets (site_root) are served by loopback "
+            "SimpleHTTPRequestHandler, exposing sibling files, directory listings, and "
+            "followed symlinks without per-file read-policy checks. With offline=true on a "
+            "single local HTML file, domguard loads file:// directly and blocks symlinks "
+            "escaping html_path.parent, while regular sibling files remain readable."
         ),
     )
     entry_paths: list[str] = Field(
@@ -179,16 +181,17 @@ def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | To
     Flags horizontal viewport overflow, clipped text, in-flow sibling overlap, hidden/opacity/sub-1px
     font-size cloaking, composited WCAG 2.1 contrast failures, broken images, leaked debug tokens,
     offline asset leaks, console/runtime errors, and optional baseline fact drops. Defaults to
-    `allow_external=false` for both local targets and http(s) URLs. Note: `domguard` v0.1.0 serves
-    a single local file's entire parent directory (loopback HTTP by default, or `allowed_file_root`
-    under `offline=true`) and a directory target's full tree with directory listings and followed
-    symlinks under loopback HTTP (`offline=true` blocks symlinks escaping `html_path.parent`)
-    without per-file `check_read` checks. Hermes navigation policy gates only the initial `http(s)`
-    target URL: server-side HTTP redirects (`301`/`302`/`307`/`308`) and Service Worker fetches
-    bypass both `check_navigation` and `domguard`'s `page.route()` guard even when
-    `allow_external=false` or `offline=true`, and when `allow_external=true`, external subresources
-    (including blocklisted hosts, private/RFC1918, or metadata endpoints, and subresources on local
-    HTML files) bypass navigation policy.
+    `allow_external=false` for both local targets and http(s) URLs. Note: in `domguard` v0.1.0
+    when `offline=false`, both a single local HTML file (`html_path.parent`) and a directory target
+    (`site_root`) are served by loopback `SimpleHTTPRequestHandler`, exposing sibling files,
+    directory listings, and followed symlinks without per-file `check_read` checks. When
+    `offline=true` on a single HTML file, `domguard` opens `file://` directly and blocks symlinks
+    escaping `html_path.parent` while regular sibling files remain readable. Hermes navigation
+    policy gates only the initial `http(s)` target URL: server-side HTTP `3xx` redirects and
+    Service Worker fetches bypass both `check_navigation` and `domguard`'s `page.route()` guard
+    even when `allow_external=false` or `offline=true`. When `allow_external=true`, external
+    subresources (including blocklisted hosts, private/RFC1918 or metadata endpoints, and
+    subresources on local HTML files) bypass navigation policy.
     """
     settings, policy, base_cwd = _runtime_context(ctx)
     try:
