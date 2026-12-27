@@ -24,7 +24,7 @@ def test_plugin_yaml_and_sdk_exports_match(plugin_module: types.ModuleType) -> N
     manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
 
     assert manifest["name"] == "domguard"
-    assert manifest["version"] == "0.1.0"
+    assert manifest["version"] == "0.2.0"
     assert manifest["manifest_version"] == 2
     assert manifest["requires_hermes"] == ">=1.1.0"
     assert manifest["provides_tools"] == ["domguard_check", "domguard_diff_facts"]
@@ -179,8 +179,8 @@ def test_domguard_check_enforces_read_write_and_entry_confinement(
     assert "private denied" in res_bs.message
     mock_run.assert_not_called()
 
-    # Leading-slash / leading-backslash / Windows-drive / empty / "." entry_paths are rejected
-    for bad_entry in ("/index.html", r"\index.html", "C:index.html", "", "."):
+    # Leading-slash / leading-backslash / Windows-drive / empty / "." / UNC / NUL entry_paths are rejected
+    for bad_entry in ("/index.html", r"\index.html", "C:index.html", "", ".", r"\\server\share\x.html", "//host/x.html", "a\x00b.html"):
         with patch.object(plugin_module.runner, "run_check") as mock_run:
             res_bad = plugin_module.domguard_check(
                 ctx,
@@ -190,12 +190,21 @@ def test_domguard_check_enforces_read_write_and_entry_confinement(
         assert res_bad.details.get("reason") == "invalid_arguments"
         mock_run.assert_not_called()
 
-    # offline=True on directory target rejected; entry_paths on non-dir or URL rejected
-    with patch.object(plugin_module.runner, "run_check") as mock_run:
+    # offline=True on directory target is now supported in domguard v0.2.0 and forwarded
+    with patch.object(plugin_module.runner, "run_check", return_value={"ok": True}) as mock_run:
         res_off = plugin_module.domguard_check(ctx, plugin_module.CheckParams(target="site", offline=True))
-    assert isinstance(res_off, sdk_module.ToolError)
-    assert res_off.details.get("reason") == "invalid_arguments"
-    mock_run.assert_not_called()
+    assert res_off == {"ok": True}
+    assert mock_run.call_args.kwargs["offline"] is True
+
+    # interactive and interactive_max_steps forward when enabled
+    with patch.object(plugin_module.runner, "run_check", return_value={"ok": True}) as mock_run:
+        res_int = plugin_module.domguard_check(
+            ctx,
+            plugin_module.CheckParams(target="site", interactive=True, interactive_max_steps=5),
+        )
+    assert res_int == {"ok": True}
+    assert mock_run.call_args.kwargs["interactive"] is True
+    assert mock_run.call_args.kwargs["interactive_max_steps"] == 5
 
     with patch.object(plugin_module.runner, "run_check") as mock_run:
         res_ent_file = plugin_module.domguard_check(
@@ -267,6 +276,15 @@ def test_live_plugin_tools_end_to_end(
 ) -> None:
     services = FakeServices(settings=FakeSettings({"domguard_bin": live_domguard_bin}))
     ctx = make_tool_call(sdk_module, services=services, session=FakeSession(cwd=str(EXAMPLES_DIR)))
+
+    clean_res = plugin_module.domguard_check(
+        ctx,
+        plugin_module.CheckParams(target="baseline_table.html"),
+    )
+    assert isinstance(clean_res, dict)
+    assert clean_res["ok"] is True, clean_res
+    assert clean_res["error_count"] == 0, clean_res
+    assert clean_res["warn_count"] == 0, clean_res
 
     check_res = plugin_module.domguard_check(
         ctx,

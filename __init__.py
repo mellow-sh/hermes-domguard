@@ -1,4 +1,4 @@
-"""Hermes Agent plugin wrapping public MIT `mellow-sh/domguard` (v0.1.0)."""
+"""Hermes Agent plugin wrapping public MIT `mellow-sh/domguard` (v0.2.0)."""
 
 from __future__ import annotations
 
@@ -23,12 +23,11 @@ class CheckParams(ToolParams):
         min_length=1,
         description=(
             "Local HTML file path, static site directory path, or http(s) URL to check. "
-            "Note: in domguard v0.1.0 with offline=false, both single local HTML files "
-            "(html_path.parent) and directory targets (site_root) are served by loopback "
-            "SimpleHTTPRequestHandler, exposing sibling files, directory listings, and "
-            "followed symlinks without per-file read-policy checks. With offline=true on a "
-            "single local HTML file, domguard loads file:// directly and blocks symlinks "
-            "escaping html_path.parent, while regular sibling files remain readable."
+            "With offline=false, local HTML files (html_path.parent) and directories (site_root) "
+            "are served over loopback HTTP with directory listings and escaping symlinks blocked "
+            "(403); regular sibling files inside that directory remain readable without per-file "
+            "read-policy checks. With offline=true on a single HTML file, domguard loads file:// "
+            "directly (regular siblings stay readable, escaping symlinks are blocked)."
         ),
     )
     entry_paths: list[str] = Field(
@@ -42,22 +41,18 @@ class CheckParams(ToolParams):
     offline: bool = Field(
         default=False,
         description=(
-            "Fail when a page attempts external requests. On a single local HTML file, runs "
-            "strictly over file:// (siblings in its parent directory remain readable, escaping "
-            "symlinks are blocked); on an http(s) URL, flags cross-origin requests over HTTP "
-            "(server-side HTTP 3xx redirects and Service Worker fetches bypass Playwright's "
-            "page.route() guard); not supported for directory targets."
+            "Fail when a page attempts external requests. Uses file:// for single local HTML files "
+            "and loopback HTTP with external aborts for directory targets and http(s) URLs."
         ),
     )
     allow_external: bool = Field(
         default=False,
         description=(
-            "Allow external http(s) asset requests during rendering (default false). "
-            "Hermes navigation policy gates only the initial http(s) target URL: server-side "
-            "HTTP 3xx redirects and Service Worker fetches bypass both navigation policy and "
-            "domguard's page.route() guard even when false or offline=true; when true, "
-            "external subresources (including blocklisted hosts, private/RFC1918, or metadata "
-            "endpoints, and subresources on local HTML files) also bypass navigation policy."
+            "Allow external http(s) subresource requests during rendering (default false). "
+            "Hermes navigation policy gates the initial http(s) target URL; domguard v0.2.0 "
+            "blocks Service Workers, non-http(s) redirects, and redirects from public origins into "
+            "loopback, RFC1918, or metadata IPs. When true, public external subresources bypass "
+            "Hermes navigation policy."
         ),
     )
     cloak_min_words: int = Field(
@@ -76,6 +71,16 @@ class CheckParams(ToolParams):
     save_shots_dir: str | None = Field(
         default=None,
         description="Optional directory path to save rendered viewport PNG screenshots.",
+    )
+    interactive: bool = Field(
+        default=False,
+        description="Opt-in click probe for tabs, disclosures, and modals (off by default).",
+    )
+    interactive_max_steps: int = Field(
+        default=8,
+        ge=1,
+        le=30,
+        description="Maximum controls clicked when interactive=true (1..30).",
     )
     strict: bool = Field(
         default=False,
@@ -173,25 +178,25 @@ def _check_write(policy: Any | None, path: Path) -> ToolError | None:
 
 
 @plugin.tool(
-    summary="Check rendered HTML layout physics, anti-cloaking, WCAG contrast, and facts"
+    summary="Check rendered HTML layout physics, Shadow DOM, anti-cloaking, WCAG contrast, and facts"
 )
 def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | ToolError:
     """Render an HTML file, static site directory, or http(s) URL in headless Chromium via domguard.
 
-    Flags horizontal viewport overflow, clipped text, in-flow sibling overlap, hidden/opacity/sub-1px
-    font-size cloaking, composited WCAG 2.1 contrast failures, broken images, leaked debug tokens,
-    offline asset leaks, console/runtime errors, and optional baseline fact drops. Defaults to
-    `allow_external=false` for both local targets and http(s) URLs. Note: in `domguard` v0.1.0
-    when `offline=false`, both a single local HTML file (`html_path.parent`) and a directory target
-    (`site_root`) are served by loopback `SimpleHTTPRequestHandler`, exposing sibling files,
-    directory listings, and followed symlinks without per-file `check_read` checks. When
-    `offline=true` on a single HTML file, `domguard` opens `file://` directly and blocks symlinks
-    escaping `html_path.parent` while regular sibling files remain readable. Hermes navigation
-    policy gates only the initial `http(s)` target URL: server-side HTTP `3xx` redirects and
-    Service Worker fetches bypass both `check_navigation` and `domguard`'s `page.route()` guard
-    even when `allow_external=false` or `offline=true`. When `allow_external=true`, external
-    subresources (including blocklisted hosts, private/RFC1918 or metadata endpoints, and
-    subresources on local HTML files) bypass navigation policy.
+    Checks light DOM and open Shadow DOM across viewports for horizontal overflow, clipped text,
+    in-flow sibling overlap, anti-cloaking and demoted baseline facts, composited WCAG 2.1
+    contrast, broken or distorted images, mobile tap targets and CLS, objective table overflow,
+    truncation, and IEEE-754 float leaks, conditional RTL defects, opt-in interactive traps,
+    blocked redirects, leaked debug tokens, offline asset leaks, console/runtime errors, and
+    optional baseline fact drops. Defaults to `allow_external=false` and `interactive=false`.
+
+    In `domguard` v0.2.0, Chromium contexts block Service Workers, manually validate every `3xx`
+    redirect hop (`max_redirects=0`, blocking non-`http(s)` schemes, userinfo URLs, cross-origin
+    hops when `allow_external=false`, and private/loopback/metadata destinations from public
+    origins), return `403` for directory listings, and reject symlinks escaping `html_path.parent`
+    or `site_root`. Regular sibling files inside that directory remain readable without per-file
+    `check_read` checks. When `allow_external=true`, public external subresources bypass Hermes
+    navigation policy.
     """
     settings, policy, base_cwd = _runtime_context(ctx)
     try:
@@ -221,17 +226,13 @@ def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | To
         else:
             resolved_target = raw_target
     else:
-        target_path = _resolve_path(raw_target, base_cwd)
+        try:
+            target_path = _resolve_path(raw_target, base_cwd)
+        except (OSError, ValueError) as exc:
+            return ToolError(f"Invalid target path: {exc}", {"reason": "invalid_arguments"})
         if denied := _check_read(policy, target_path):
             return denied
         is_dir = target_path.is_dir()
-        if is_dir and params.offline:
-            return ToolError(
-                "Parameter 'offline=true' is not supported for directory targets in domguard "
-                "v0.1.0 (check_site serves over loopback without offline leak checks). Pass a "
-                "single HTML file instead.",
-                {"reason": "invalid_arguments"},
-            )
         if not is_dir and params.entry_paths:
             return ToolError(
                 "Parameter 'entry_paths' is only valid when target is a local directory.",
@@ -240,6 +241,11 @@ def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | To
         if is_dir:
             if params.entry_paths:
                 for entry in params.entry_paths:
+                    if "\x00" in entry or entry.startswith(("\\\\", "//")):
+                        return ToolError(
+                            f"entry_paths item must be a relative path inside target directory: {entry}",
+                            {"reason": "invalid_arguments"},
+                        )
                     rel = entry.strip().replace("\\", "/")
                     if (
                         not rel
@@ -252,7 +258,13 @@ def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | To
                             f"entry_paths item must be a relative path inside target directory: {entry}",
                             {"reason": "invalid_arguments"},
                         )
-                    entry_resolved = (target_path / rel).resolve()
+                    try:
+                        entry_resolved = (target_path / rel).resolve()
+                    except (OSError, ValueError) as exc:
+                        return ToolError(
+                            f"Invalid entry_paths item: {entry} ({exc})",
+                            {"reason": "invalid_arguments"},
+                        )
                     if not entry_resolved.is_relative_to(target_path) or entry_resolved == target_path:
                         return ToolError(
                             f"entry_paths item escapes target directory: {entry}",
@@ -262,7 +274,13 @@ def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | To
                         return denied
                     normalized_entries.append(entry_resolved.relative_to(target_path).as_posix())
             else:
-                index_path = (target_path / "index.html").resolve()
+                try:
+                    index_path = (target_path / "index.html").resolve()
+                except (OSError, ValueError) as exc:
+                    return ToolError(
+                        f"Default entry 'index.html' is invalid: {exc}",
+                        {"reason": "invalid_arguments"},
+                    )
                 if not index_path.is_relative_to(target_path):
                     return ToolError(
                         "Default entry 'index.html' escapes target directory.",
@@ -275,7 +293,10 @@ def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | To
     baseline_arg = _clean_optional_str(params.baseline)
     resolved_baseline: str | None = None
     if baseline_arg is not None:
-        baseline_path = _resolve_path(baseline_arg, base_cwd)
+        try:
+            baseline_path = _resolve_path(baseline_arg, base_cwd)
+        except (OSError, ValueError) as exc:
+            return ToolError(f"Invalid baseline path: {exc}", {"reason": "invalid_arguments"})
         if denied := _check_read(policy, baseline_path):
             return denied
         resolved_baseline = str(baseline_path)
@@ -283,7 +304,10 @@ def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | To
     shots_arg = _clean_optional_str(params.save_shots_dir)
     resolved_shots: str | None = None
     if shots_arg is not None:
-        shots_path = _resolve_path(shots_arg, base_cwd)
+        try:
+            shots_path = _resolve_path(shots_arg, base_cwd)
+        except (OSError, ValueError) as exc:
+            return ToolError(f"Invalid save_shots_dir path: {exc}", {"reason": "invalid_arguments"})
         if denied := _check_write(policy, shots_path):
             return denied
         resolved_shots = str(shots_path)
@@ -300,6 +324,8 @@ def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | To
             baseline=resolved_baseline,
             required_literals=params.required_literals or None,
             save_shots_dir=resolved_shots,
+            interactive=params.interactive,
+            interactive_max_steps=params.interactive_max_steps,
             strict=params.strict,
             configured_bin=configured_bin,
             timeout_seconds=timeout_seconds,
@@ -332,11 +358,13 @@ def domguard_diff_facts(ctx: ToolCall, params: DiffFactsParams) -> dict[str, obj
             {"reason": "invalid_arguments"},
         )
 
-    baseline_path = _resolve_path(raw_baseline, base_cwd)
+    try:
+        baseline_path = _resolve_path(raw_baseline, base_cwd)
+        candidate_path = _resolve_path(raw_candidate, base_cwd)
+    except (OSError, ValueError) as exc:
+        return ToolError(f"Invalid file path: {exc}", {"reason": "invalid_arguments"})
     if denied := _check_read(policy, baseline_path):
         return denied
-
-    candidate_path = _resolve_path(raw_candidate, base_cwd)
     if denied := _check_read(policy, candidate_path):
         return denied
 

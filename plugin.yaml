@@ -1,9 +1,10 @@
 name: domguard
-version: 0.1.0
+version: 0.2.0
 manifest_version: 2
 description: >-
-  Checks rendered HTML in headless Chromium for layout bugs, cloaked text, and
-  composited WCAG 2.1 contrast, plus browser-free fact-token diffs via mellow-sh/domguard.
+  Checks rendered HTML (including open Shadow DOM) in headless Chromium for layout bugs,
+  anti-cloaking/demoted facts, composited WCAG 2.1 contrast, mobile/table/RTL geometry issues,
+  and opt-in interactive traps, plus browser-free fact-token diffs via mellow-sh/domguard.
 author: "mellow-sh"
 license: MIT
 homepage: https://github.com/mellow-sh/hermes-domguard

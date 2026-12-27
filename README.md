@@ -1,18 +1,18 @@
 # hermes-domguard
 
-Thin [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin wrapping [`mellow-sh/domguard`](https://github.com/mellow-sh/domguard) (`v0.1.0`). It opens HTML pages in headless Chromium to catch layout breakage, hidden text, and low-contrast colors. It also ships a browser-free diff that catches dropped facts after an edit.
+Thin [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin wrapping [`mellow-sh/domguard`](https://github.com/mellow-sh/domguard) (`v0.2.0`). It opens HTML pages in headless Chromium to catch layout breakage, hidden or demoted text, low-contrast colors, and mobile/table/RTL issues. It also ships a browser-free diff that catches dropped facts after an edit.
 
 Uses the public `hermes_sdk` Python plugin API. Ships no binaries and runs no background daemon.
 
 ## Requirements
 
 - Hermes Agent `>= 1.1.0` (ships `hermes_sdk`)
-- [`domguard`](https://github.com/mellow-sh/domguard) `v0.1.0` installed locally (with Playwright Chromium for `domguard_check`)
+- [`domguard`](https://github.com/mellow-sh/domguard) `v0.2.0` installed locally (with Playwright Chromium for `domguard_check`)
 
 Install `domguard` and Chromium once:
 
 ```sh
-uv tool install git+https://github.com/mellow-sh/domguard.git@v0.1.0
+uv tool install git+https://github.com/mellow-sh/domguard.git@v0.2.0
 playwright install chromium
 ```
 
@@ -32,7 +32,7 @@ hermes plugins enable domguard
 
 | Tool | What it does |
 | --- | --- |
-| `domguard_check` | Renders a local HTML file, static site directory, or `http(s)` URL in headless Chromium at desktop, tablet, and phone viewports. Checks horizontal overflow, clipped text, in-flow sibling overlap, `display:none`/opacity/sub-1px `font-size` cloaking, alpha-composited WCAG 2.1 contrast, broken images, leaked debug tokens, offline asset leaks, console/runtime errors, and optional baseline fact drops. Defaults to `allow_external: false`. |
+| `domguard_check` | Renders a local HTML file, static site directory, or `http(s)` URL in headless Chromium across desktop, tablet, and phone viewports (including open Shadow DOM). Checks horizontal overflow, clipped text, in-flow sibling overlap, anti-cloaking and baseline facts demoted into closed `<details>`/`<dialog>`, composited WCAG 2.1 contrast, broken or distorted images, mobile tap targets (`24x24px` WCAG 2.2 AA) and CLS, wide unscrollable or truncated tables, IEEE-754 float leaks, conditional RTL defects, opt-in `interactive` modal/request traps, blocked redirects, leaked debug tokens, offline asset leaks, console/runtime errors, and optional baseline fact drops. Defaults to `allow_external: false` and `interactive: false`. |
 | `domguard_diff_facts` | Compares baseline and candidate HTML, Markdown, or text files without Chromium. Flags dropped code blocks, inline code spans, CLI flags, URLs, file paths, versions, prices/numbers, and `required_literals`. |
 
 ## Configuration
@@ -60,16 +60,15 @@ mcp_servers:
 
 Two synthetic, anonymized HTML fixtures live in `examples/`:
 
-- `examples/baseline_table.html`: clean responsive pricing and SLA table (passes with 0 errors).
+- `examples/baseline_table.html`: clean responsive pricing and SLA table (passes with 0 errors and 0 warnings).
 - `examples/broken_table.html`: broken edit with `font-size: 0.5px` cloaking, `min-width: 640px` overflow at `390x844`, low-contrast subtitle text, and dropped `$49/mo` and `--verify-all` tokens.
 
 ## Security and behavior notes
 
-- **Subprocess per call:** each tool call starts one short-lived `domguard mcp` child process (default `shell=False`, JSON-RPC 2.0 on stdin/stdout) and closes stdin right after the call. No daemon stays alive. The wrapper reads only `PATH` and `PATHEXT` when resolving a bare command name; the child process inherits the parent environment.
-- **Host policy and local read scope:** before spawning `domguard`, the plugin calls `services.policy.check_navigation` on the initial `http(s)` target URL, `services.policy.check_read` on local targets, baselines, candidates, and directory entries (including default `index.html`, rejecting paths that escape the target directory), and `services.policy.check_write` on `save_shots_dir`. In upstream `domguard` `v0.1.0`, when `offline: false`, both single local HTML files (`html_path.parent`) and directory targets (`site_root`) are served by the same loopback `SimpleHTTPRequestHandler`. That exposes the full directory tree, directory listings, and followed symlinks without per-file `check_read` checks. With `offline: true` on a single HTML file, `domguard` opens `file://` directly instead of HTTP and rejects symlinks resolving outside `html_path.parent`, while regular sibling files stay readable.
-- **Redirects and `allow_external`:** `domguard_check` defaults to `allow_external: false`. Host navigation policy checks only the initial `http(s)` target URL. Server-side HTTP `3xx` redirects and Service Worker fetches bypass both `services.policy.check_navigation` and `domguard` `v0.1.0`'s `page.route()` guard even when `allow_external: false` or `offline: true`. Turning on `allow_external: true` lets Chromium fetch external subresources directly, including blocklisted hosts, private/RFC1918 or metadata endpoints, and subresources on local HTML files, without navigation-policy filtering. Directory targets reject `offline: true` because upstream `check_site` has no offline mode. `domguard_diff_facts` uses no browser and makes no network requests.
-- **Screenshots:** PNGs are written only when `save_shots_dir` is set.
-- **No self-updates or telemetry:** the plugin never downloads binaries, updates itself, sends telemetry, or reads secret env vars.
+- **Subprocess per call:** each tool call runs one short-lived `domguard mcp` child process (`shell=False`, JSON-RPC 2.0 on stdin/stdout) and closes stdin right after the call. No daemon stays alive. The wrapper reads only `PATH` and `PATHEXT` when resolving a bare command name; the child inherits the parent environment.
+- **Host policy and local read scope:** before spawning `domguard`, the plugin calls `services.policy.check_navigation` on the initial `http(s)` target URL, `services.policy.check_read` on local targets, baselines, candidates, and directory entries (including default `index.html`, rejecting NUL bytes, UNC paths, and escapes), and `services.policy.check_write` on `save_shots_dir`. In `domguard` `v0.2.0`, the loopback HTTP server disables directory listings (`403`) and rejects symlinks escaping `html_path.parent` or `site_root`, while regular sibling files inside that directory remain readable without per-file `check_read` checks. Single-file `offline: true` loads `file://` directly with the same parent-directory rule; directory `offline: true` aborts external requests over loopback HTTP.
+- **Service Workers, redirects, and `allow_external`:** Chromium contexts pass `service_workers="block"`. Upstream `v0.2.0` fetches HTTP requests manually with `max_redirects=0`, blocking non-`http(s)` schemes, userinfo URLs, cross-origin hops when `allow_external: false`, and redirects from public origins into loopback, RFC1918, link-local (`169.254.169.254`), or reserved IPs. Setting `allow_external: true` lets Chromium fetch public external subresources without Hermes navigation-policy filtering. `domguard_diff_facts` uses no browser and makes no network requests.
+- **Screenshots and privacy:** PNGs are written only when `save_shots_dir` is set. No auto-downloads, self-updates, telemetry, or credential reads.
 
 ## Tests
 

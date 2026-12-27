@@ -13,20 +13,23 @@ import sys
 from typing import Any
 from urllib.parse import urlsplit
 
-PLUGIN_VERSION = "0.1.0"
+PLUGIN_VERSION = "0.2.0"
 MCP_PROTOCOL_VERSION = "2024-11-05"
 DEFAULT_TIMEOUT_SECONDS = 120
 MIN_TIMEOUT_SECONDS = 10
 MAX_TIMEOUT_SECONDS = 600
 MAX_VIEWPORT_DIM = 16384
+MIN_INTERACTIVE_STEPS = 1
+MAX_INTERACTIVE_STEPS = 30
+DEFAULT_INTERACTIVE_STEPS = 8
 DEFAULT_VIEWPORTS: tuple[tuple[int, int], ...] = (
     (1440, 900),
     (1024, 768),
     (390, 844),
 )
 INSTALL_HINT = (
-    "Install domguard v0.1.0 with "
-    "`uv tool install git+https://github.com/mellow-sh/domguard.git@v0.1.0` "
+    "Install domguard v0.2.0 with "
+    "`uv tool install git+https://github.com/mellow-sh/domguard.git@v0.2.0` "
     "and `playwright install chromium`, or set "
     "`plugins.entries.domguard.settings.domguard_bin`."
 )
@@ -411,6 +414,8 @@ def run_check(
     baseline: str | None = None,
     required_literals: Sequence[str] | None = None,
     save_shots_dir: str | None = None,
+    interactive: bool = False,
+    interactive_max_steps: int = DEFAULT_INTERACTIVE_STEPS,
     strict: bool = False,
     configured_bin: str | None = None,
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
@@ -422,6 +427,11 @@ def run_check(
             "cloak_min_words must be a positive integer.",
             reason="invalid_arguments",
         )
+    if not _is_strict_int(interactive_max_steps) or not (MIN_INTERACTIVE_STEPS <= interactive_max_steps <= MAX_INTERACTIVE_STEPS):
+        raise DomguardError(
+            f"interactive_max_steps must be an integer between {MIN_INTERACTIVE_STEPS} and {MAX_INTERACTIVE_STEPS}.",
+            reason="invalid_arguments",
+        )
     resolved_viewports = parse_viewports(viewports, fallback=default_viewports)
     arguments: dict[str, Any] = {
         "target": target,
@@ -431,6 +441,9 @@ def run_check(
         "cloak_min_words": cloak_min_words,
         "strict": bool(strict),
     }
+    if interactive:
+        arguments["interactive"] = True
+        arguments["interactive_max_steps"] = interactive_max_steps
     if entry_paths:
         arguments["entry_paths"] = list(entry_paths)
     if baseline:

@@ -203,7 +203,17 @@ def test_run_check_mocked_jsonrpc_and_defaults() -> None:
     assert msgs[2]["method"] == "tools/call" and msgs[2]["id"] == 2
     assert msgs[2]["params"]["name"] == "domguard_check"
     assert msgs[2]["params"]["arguments"]["allow_external"] is False
+    assert "interactive" not in msgs[2]["params"]["arguments"]
     assert msgs[2]["params"]["arguments"]["viewports"] == [[1440, 900], [1024, 768], [390, 844]]
+
+    with (
+        patch("runner.resolve_domguard_command", return_value=["domguard", "mcp"]),
+        patch("runner.subprocess.run", side_effect=fake_run),
+    ):
+        runner.run_check("https://example.com", interactive=True, interactive_max_steps=4)
+    msgs_int = [json.loads(line) for line in str(captured["kwargs"]["input"]).splitlines()]
+    assert msgs_int[2]["params"]["arguments"]["interactive"] is True
+    assert msgs_int[2]["params"]["arguments"]["interactive_max_steps"] == 4
 
 
 def test_run_diff_facts_mocked_payload() -> None:
@@ -314,6 +324,7 @@ def test_live_check_baseline_and_broken_table(live_domguard_bin: str) -> None:
     )
     assert clean_report["ok"] is True, clean_report
     assert clean_report["error_count"] == 0
+    assert clean_report["warn_count"] == 0, clean_report
 
     broken_report = runner.run_check(
         broken,
