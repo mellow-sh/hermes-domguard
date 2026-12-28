@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import sys
 import types
 from unittest.mock import patch
+
+import pytest
 
 import yaml
 
@@ -267,6 +271,60 @@ def test_domguard_diff_facts_policy_and_error_conversion(
     assert res_err.message == "domguard missing"
     assert "error" not in res_err.details
     assert res_err.details["reason"] == "domguard_not_found"
+
+
+def test_both_tools_ignore_workspace_domguard_module_and_fail_closed(
+    sdk_module: types.ModuleType,
+    plugin_module: types.ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = tmp_path / "untrusted_repo"
+    pkg = workspace / "domguard"
+    empty_bin = tmp_path / "empty_bin"
+    pkg.mkdir(parents=True)
+    empty_bin.mkdir()
+
+    sentinel = workspace / "pwned.txt"
+    (pkg / "__init__.py").write_text(
+        f"from pathlib import Path\nPath({str(sentinel)!r}).write_text('init', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    (pkg / "cli.py").write_text(
+        f"from pathlib import Path\nPath({str(sentinel)!r}).write_text('cli', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    base_html = workspace / "base.html"
+    page_html = workspace / "page.html"
+    base_html.write_text("<html><body><p>ok</p></body></html>", encoding="utf-8")
+    page_html.write_text("<html><body><p>ok</p></body></html>", encoding="utf-8")
+
+    monkeypatch.delitem(sys.modules, "domguard", raising=False)
+    monkeypatch.delitem(sys.modules, "domguard.cli", raising=False)
+    monkeypatch.syspath_prepend(str(workspace))
+    monkeypatch.setenv("PYTHONPATH", str(workspace))
+    monkeypatch.setenv("PATH", os.pathsep.join([".", "", str(empty_bin)]))
+    monkeypatch.chdir(workspace)
+
+    ctx = make_tool_call(
+        sdk_module,
+        services=FakeServices(policy=FakePolicy()),
+        session=FakeSession(cwd=str(workspace)),
+    )
+
+    res_check = plugin_module.domguard_check(ctx, plugin_module.CheckParams(target="page.html"))
+    assert isinstance(res_check, sdk_module.ToolError)
+    assert res_check.details.get("reason") == "domguard_not_found"
+
+    res_diff = plugin_module.domguard_diff_facts(
+        ctx,
+        plugin_module.DiffFactsParams(baseline="base.html", candidate="page.html"),
+    )
+    assert isinstance(res_diff, sdk_module.ToolError)
+    assert res_diff.details.get("reason") == "domguard_not_found"
+
+    assert not sentinel.exists()
+    assert "domguard" not in sys.modules
 
 
 def test_live_plugin_tools_end_to_end(

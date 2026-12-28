@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -238,9 +237,6 @@ def resolve_domguard_command(configured_bin: str | None = None) -> list[str]:
     found = _which_strict("domguard")
     if found:
         return [found, "mcp"]
-
-    if importlib.util.find_spec("domguard") is not None:
-        return [sys.executable, "-m", "domguard.cli", "mcp"]
 
     raise DomguardError(
         f"domguard executable not found. {INSTALL_HINT}",

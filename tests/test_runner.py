@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -155,20 +156,63 @@ def test_resolve_domguard_command_paths(tmp_path: Path, monkeypatch: pytest.Monk
         runner.resolve_domguard_command(str(tmp_path / "missing-domguard"))
     assert exc_info.value.reason == "invalid_config"
 
-    with (
-        patch("runner._which_strict", return_value=None),
-        patch("runner.importlib.util.find_spec", return_value=object()),
-    ):
-        assert runner.resolve_domguard_command(None) == [sys.executable, "-m", "domguard.cli", "mcp"]
-
-    with (
-        patch("runner._which_strict", return_value=None),
-        patch("runner.importlib.util.find_spec", return_value=None),
-    ):
+    with patch("runner._which_strict", return_value=None):
         with pytest.raises(runner.DomguardError) as missing_exc:
             runner.resolve_domguard_command(None)
         assert missing_exc.value.reason == "domguard_not_found"
         assert "mellow-sh/domguard" in missing_exc.value.message
+
+
+def test_workspace_domguard_module_is_ignored_and_fails_closed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = tmp_path / "untrusted_repo"
+    pkg = workspace / "domguard"
+    empty_bin = tmp_path / "empty_bin"
+    pkg.mkdir(parents=True)
+    empty_bin.mkdir()
+
+    sentinel = workspace / "pwned.txt"
+    (pkg / "__init__.py").write_text(
+        f"from pathlib import Path\nPath({str(sentinel)!r}).write_text('init', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    (pkg / "cli.py").write_text(
+        f"from pathlib import Path\nPath({str(sentinel)!r}).write_text('cli', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    if sys.platform == "win32":
+        decoy = workspace / "domguard.cmd"
+        decoy.write_text(f"@echo off\r\necho exe > \"{sentinel}\"\r\n", encoding="utf-8")
+        monkeypatch.setenv("PATHEXT", ".COM;.EXE;.BAT;.CMD")
+    else:
+        decoy = workspace / "domguard"
+        decoy.write_text(f"#!/bin/sh\necho exe > '{sentinel}'\n", encoding="utf-8")
+        decoy.chmod(0o755)
+
+    base_html = workspace / "base.html"
+    page_html = workspace / "page.html"
+    base_html.write_text("<html><body><p>ok</p></body></html>", encoding="utf-8")
+    page_html.write_text("<html><body><p>ok</p></body></html>", encoding="utf-8")
+
+    monkeypatch.delitem(sys.modules, "domguard", raising=False)
+    monkeypatch.delitem(sys.modules, "domguard.cli", raising=False)
+    monkeypatch.syspath_prepend(str(workspace))
+    monkeypatch.setenv("PYTHONPATH", str(workspace))
+    monkeypatch.setenv("PATH", os.pathsep.join([".", "", str(empty_bin)]))
+    monkeypatch.chdir(workspace)
+
+    with pytest.raises(runner.DomguardError) as check_exc:
+        runner.run_check(str(page_html), cwd=str(workspace))
+    assert check_exc.value.reason == "domguard_not_found"
+
+    with pytest.raises(runner.DomguardError) as diff_exc:
+        runner.run_diff_facts(str(base_html), str(page_html), cwd=str(workspace))
+    assert diff_exc.value.reason == "domguard_not_found"
+
+    assert not sentinel.exists()
+    assert "domguard" not in sys.modules
 
 
 def test_run_check_mocked_jsonrpc_and_defaults() -> None:

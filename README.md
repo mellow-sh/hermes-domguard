@@ -43,7 +43,7 @@ Optional keys under `plugins.entries.domguard.settings`:
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `domguard_bin` | `str` | `""` | Path to the `domguard` executable. When empty, checks absolute `PATH` entries (skipping CWD and relative entries) and falls back to `python -m domguard.cli mcp`. |
+| `domguard_bin` | `str` | `""` | Path to the `domguard` executable. When empty, checks absolute `PATH` entries only (skipping CWD and relative entries) and fails closed if missing. |
 | `timeout_seconds` | `int` | `120` | Per-call subprocess timeout in seconds (clamped between 10 and 600). |
 | `default_viewports` | `list` | `["1440x900", "1024x768", "390x844"]` | Default `WxH` viewports when `domguard_check` omits `viewports`. |
 
@@ -67,7 +67,7 @@ Two synthetic, anonymized HTML fixtures live in `examples/`:
 
 ## Security and behavior notes
 
-- **Subprocess per call:** each tool call runs one short-lived `domguard mcp` child process (`shell=False`, JSON-RPC 2.0 on stdin/stdout) and closes stdin right after the call. No daemon stays alive. The wrapper reads only `PATH` and `PATHEXT` when resolving a bare command name; the child inherits the parent environment.
+- **Subprocess per call:** each tool call runs one short-lived `domguard mcp` child process (`shell=False`, JSON-RPC 2.0 on stdin/stdout) and closes stdin right after the call. No daemon stays alive. No Python module fallback; fails closed if unavailable. The wrapper reads only `PATH` and `PATHEXT` when resolving a bare command name; the child inherits the parent environment.
 - **Host policy and local read scope:** before spawning `domguard`, the plugin calls `services.policy.check_navigation` on the initial `http(s)` target URL, `services.policy.check_read` on local targets, baselines, candidates, and directory entries (including default `index.html`, rejecting NUL bytes, UNC paths, and escapes), and `services.policy.check_write` on `save_shots_dir`. In `domguard` `v0.2.0`, the loopback HTTP server disables directory listings (`403`) and rejects symlinks escaping `html_path.parent` or `site_root`, while regular sibling files inside that directory remain readable without per-file `check_read` checks. Single-file `offline: true` loads `file://` directly with the same parent-directory rule; directory `offline: true` aborts external requests over loopback HTTP.
 - **Service Workers, redirects, and `allow_external`:** Chromium contexts pass `service_workers="block"`. Upstream `v0.2.0` fetches HTTP requests manually with `max_redirects=0`, blocking non-`http(s)` schemes, userinfo URLs, cross-origin hops when `allow_external: false`, and redirects from public origins into loopback, RFC1918, link-local (`169.254.169.254`), or reserved IPs. Setting `allow_external: true` lets Chromium fetch public external subresources without Hermes navigation-policy filtering. `domguard_diff_facts` uses no browser and makes no network requests.
 - **Screenshots and privacy:** PNGs are written only when `save_shots_dir` is set. No auto-downloads, self-updates, telemetry, or credential reads.

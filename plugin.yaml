@@ -17,7 +17,7 @@ config_schema:
   domguard_bin:
     type: str
     default: ""
-    description: "Optional path to the domguard executable. Empty checks absolute PATH entries and falls back to python -m domguard.cli mcp."
+    description: "Optional path to the domguard executable. When empty, checks absolute PATH entries only (skipping CWD and relative entries) and fails closed if missing."
   timeout_seconds:
     type: int
     default: 120
