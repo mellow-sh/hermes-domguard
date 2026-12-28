@@ -4,6 +4,8 @@ Thin [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin wrappin
 
 Uses the public `hermes_sdk` Python plugin API. Ships no binaries and runs no background daemon.
 
+![Before and after mobile check](docs/before-after.png)
+
 ## Requirements
 
 - Hermes Agent `>= 1.1.0` (ships `hermes_sdk`)
