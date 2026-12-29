@@ -1,6 +1,6 @@
 # hermes-domguard
 
-Thin [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin wrapping [`mellow-sh/domguard`](https://github.com/mellow-sh/domguard) (`v0.2.0`). It opens HTML pages in headless Chromium to catch layout breakage, hidden or demoted text, low-contrast colors, and mobile/table/RTL issues. It also ships a browser-free diff that catches dropped facts after an edit.
+Thin [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin wrapping [`mellow-sh/domguard`](https://github.com/mellow-sh/domguard) (`v0.2.1`). It opens HTML pages in headless Chromium to catch layout breakage, hidden or demoted text, low-contrast colors, and mobile/table/RTL issues. It also ships a browser-free diff that catches dropped facts after an edit.
 
 Uses the public `hermes_sdk` Python plugin API. Ships no binaries and runs no background daemon.
 
@@ -9,7 +9,7 @@ Uses the public `hermes_sdk` Python plugin API. Ships no binaries and runs no ba
 ## Requirements
 
 - Hermes Agent `>= 1.1.0` (ships `hermes_sdk`)
-- [`domguard`](https://github.com/mellow-sh/domguard) `v0.2.0` installed locally (with Playwright Chromium for `domguard_check`)
+- [`domguard`](https://github.com/mellow-sh/domguard) `v0.2.1` installed locally (with Playwright Chromium for `domguard_check`)
 
 Install `domguard` and Chromium once:
 
