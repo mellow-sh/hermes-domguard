@@ -14,8 +14,8 @@ Uses the public `hermes_sdk` Python plugin API. Ships no binaries and runs no ba
 Install `domguard` and Chromium once:
 
 ```sh
-uv tool install git+https://github.com/mellow-sh/domguard.git@v0.2.0
-playwright install chromium
+uv tool install git+https://github.com/mellow-sh/domguard.git@v0.2.1
+domguard install-browsers
 ```
 
 ## Install in Hermes

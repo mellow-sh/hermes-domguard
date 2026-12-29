@@ -27,9 +27,9 @@ DEFAULT_VIEWPORTS: tuple[tuple[int, int], ...] = (
     (390, 844),
 )
 INSTALL_HINT = (
-    "Install domguard v0.2.0 with "
-    "`uv tool install git+https://github.com/mellow-sh/domguard.git@v0.2.0` "
-    "and `playwright install chromium`, or set "
+    "Install domguard v0.2.1 with "
+    "`uv tool install git+https://github.com/mellow-sh/domguard.git@v0.2.1` "
+    "and `domguard install-browsers`, or set "
     "`plugins.entries.domguard.settings.domguard_bin`."
 )
 
