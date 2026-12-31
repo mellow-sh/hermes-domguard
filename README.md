@@ -1,6 +1,6 @@
 # hermes-domguard
 
-Thin [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin wrapping [`mellow-sh/domguard`](https://github.com/mellow-sh/domguard) (`v0.2.1`). It opens HTML pages in headless Chromium to catch layout breakage, hidden or demoted text, low-contrast colors, and mobile/table/RTL issues. It also ships a browser-free diff that catches dropped facts after an edit.
+Thin [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin wrapping [`mellow-sh/domguard`](https://github.com/mellow-sh/domguard) (`v0.2.2`). It opens HTML pages in headless Chromium to catch layout breakage, hidden or demoted text, low-contrast colors, and mobile/table/RTL issues. It also ships a browser-free diff that catches dropped facts after an edit.
 
 Uses the public `hermes_sdk` Python plugin API. Ships no binaries and runs no background daemon.
 
@@ -9,12 +9,12 @@ Uses the public `hermes_sdk` Python plugin API. Ships no binaries and runs no ba
 ## Requirements
 
 - Hermes Agent `>= 1.1.0` (ships `hermes_sdk`)
-- [`domguard`](https://github.com/mellow-sh/domguard) `v0.2.1` installed locally (with Playwright Chromium for `domguard_check`)
+- [`domguard`](https://github.com/mellow-sh/domguard) `v0.2.2` installed locally (with Playwright Chromium for `domguard_check`)
 
 Install `domguard` and Chromium once:
 
 ```sh
-uv tool install git+https://github.com/mellow-sh/domguard.git@v0.2.1
+uv tool install git+https://github.com/mellow-sh/domguard.git@v0.2.2
 domguard install-browsers
 ```
 
@@ -34,7 +34,7 @@ hermes plugins enable domguard
 
 | Tool | What it does |
 | --- | --- |
-| `domguard_check` | Renders a local HTML file, static site directory, or `http(s)` URL in headless Chromium across desktop, tablet, and phone viewports (including open Shadow DOM). Checks horizontal overflow, clipped text, in-flow sibling overlap, anti-cloaking and baseline facts demoted into closed `<details>`/`<dialog>`, composited WCAG 2.1 contrast, broken or distorted images, mobile tap targets (`24x24px` WCAG 2.2 AA) and CLS, wide unscrollable or truncated tables, IEEE-754 float leaks, conditional RTL defects, opt-in `interactive` modal/request traps, blocked redirects, leaked debug tokens, offline asset leaks, console/runtime errors, and optional baseline fact drops. Defaults to `allow_external: false` and `interactive: false`. |
+| `domguard_check` | Renders a local HTML file, static site directory, or `http(s)` URL in headless Chromium across desktop, tablet, and phone viewports (including open Shadow DOM). Checks horizontal overflow, clipped text, in-flow sibling overlap, anti-cloaking and baseline facts demoted into closed `<details>`/`<dialog>`, composited WCAG 2.1 contrast, broken or distorted images, mobile tap targets (`24x24px` WCAG 2.2 AA) and CLS, wide unscrollable or truncated tables, IEEE-754 float leaks, conditional RTL/bidi isolation defects, opt-in `stress_rtl` in-memory Arabic/mixed-LTR stress pass, opt-in `interactive` modal/request traps, blocked redirects, leaked debug tokens, offline asset leaks, console/runtime errors, and optional baseline fact drops. Defaults to `allow_external: false`, `stress_rtl: false`, and `interactive: false`. |
 | `domguard_diff_facts` | Compares baseline and candidate HTML, Markdown, or text files without Chromium. Flags dropped code blocks, inline code spans, CLI flags, URLs, file paths, versions, prices/numbers, and `required_literals`. |
 
 ## Configuration

@@ -82,6 +82,10 @@ class CheckParams(ToolParams):
         le=30,
         description="Maximum controls clicked when interactive=true (1..30).",
     )
+    stress_rtl: bool = Field(
+        default=False,
+        description="Opt-in in-memory Arabic and mixed-LTR text stress pass (off by default, restored afterward).",
+    )
     strict: bool = Field(
         default=False,
         description="Report ok=false on warnings as well as errors.",
@@ -326,6 +330,7 @@ def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | To
             save_shots_dir=resolved_shots,
             interactive=params.interactive,
             interactive_max_steps=params.interactive_max_steps,
+            stress_rtl=params.stress_rtl,
             strict=params.strict,
             configured_bin=configured_bin,
             timeout_seconds=timeout_seconds,

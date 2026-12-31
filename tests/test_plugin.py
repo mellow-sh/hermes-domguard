@@ -200,15 +200,16 @@ def test_domguard_check_enforces_read_write_and_entry_confinement(
     assert res_off == {"ok": True}
     assert mock_run.call_args.kwargs["offline"] is True
 
-    # interactive and interactive_max_steps forward when enabled
+    # interactive, interactive_max_steps, and stress_rtl forward when enabled
     with patch.object(plugin_module.runner, "run_check", return_value={"ok": True}) as mock_run:
         res_int = plugin_module.domguard_check(
             ctx,
-            plugin_module.CheckParams(target="site", interactive=True, interactive_max_steps=5),
+            plugin_module.CheckParams(target="site", interactive=True, interactive_max_steps=5, stress_rtl=True),
         )
     assert res_int == {"ok": True}
     assert mock_run.call_args.kwargs["interactive"] is True
     assert mock_run.call_args.kwargs["interactive_max_steps"] == 5
+    assert mock_run.call_args.kwargs["stress_rtl"] is True
 
     with patch.object(plugin_module.runner, "run_check") as mock_run:
         res_ent_file = plugin_module.domguard_check(

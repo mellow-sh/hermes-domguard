@@ -27,8 +27,8 @@ DEFAULT_VIEWPORTS: tuple[tuple[int, int], ...] = (
     (390, 844),
 )
 INSTALL_HINT = (
-    "Install domguard v0.2.1 with "
-    "`uv tool install git+https://github.com/mellow-sh/domguard.git@v0.2.1` "
+    "Install domguard v0.2.2 with "
+    "`uv tool install git+https://github.com/mellow-sh/domguard.git@v0.2.2` "
     "and `domguard install-browsers`, or set "
     "`plugins.entries.domguard.settings.domguard_bin`."
 )
@@ -412,6 +412,7 @@ def run_check(
     save_shots_dir: str | None = None,
     interactive: bool = False,
     interactive_max_steps: int = DEFAULT_INTERACTIVE_STEPS,
+    stress_rtl: bool = False,
     strict: bool = False,
     configured_bin: str | None = None,
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
@@ -440,6 +441,8 @@ def run_check(
     if interactive:
         arguments["interactive"] = True
         arguments["interactive_max_steps"] = interactive_max_steps
+    if stress_rtl:
+        arguments["stress_rtl"] = True
     if entry_paths:
         arguments["entry_paths"] = list(entry_paths)
     if baseline:
