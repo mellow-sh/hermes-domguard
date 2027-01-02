@@ -249,17 +249,45 @@ def test_run_check_mocked_jsonrpc_and_defaults() -> None:
     assert msgs[2]["params"]["arguments"]["allow_external"] is False
     assert "interactive" not in msgs[2]["params"]["arguments"]
     assert "stress_rtl" not in msgs[2]["params"]["arguments"]
+    assert "diff_rtl" not in msgs[2]["params"]["arguments"]
+    assert "check_agent_stability" not in msgs[2]["params"]["arguments"]
+    assert "check_interactions" not in msgs[2]["params"]["arguments"]
+    assert "check_dark" not in msgs[2]["params"]["arguments"]
+    assert "check_mobile" not in msgs[2]["params"]["arguments"]
     assert msgs[2]["params"]["arguments"]["viewports"] == [[1440, 900], [1024, 768], [390, 844]]
 
     with (
         patch("runner.resolve_domguard_command", return_value=["domguard", "mcp"]),
         patch("runner.subprocess.run", side_effect=fake_run),
     ):
-        runner.run_check("https://example.com", interactive=True, interactive_max_steps=4, stress_rtl=True)
+        runner.run_check(
+            "https://example.com",
+            interactive=True,
+            interactive_max_steps=4,
+            stress_rtl=True,
+            diff_rtl=True,
+            check_agent_stability=True,
+            settle_ms=350,
+            check_interactions=True,
+            check_dark=True,
+            check_mobile=True,
+        )
     msgs_int = [json.loads(line) for line in str(captured["kwargs"]["input"]).splitlines()]
-    assert msgs_int[2]["params"]["arguments"]["interactive"] is True
-    assert msgs_int[2]["params"]["arguments"]["interactive_max_steps"] == 4
-    assert msgs_int[2]["params"]["arguments"]["stress_rtl"] is True
+    args_int = msgs_int[2]["params"]["arguments"]
+    assert args_int["interactive"] is True
+    assert args_int["interactive_max_steps"] == 4
+    assert args_int["stress_rtl"] is True
+    assert args_int["diff_rtl"] is True
+    assert args_int["check_agent_stability"] is True
+    assert args_int["settle_ms"] == 350
+    assert args_int["check_interactions"] is True
+    assert args_int["check_dark"] is True
+    assert args_int["check_mobile"] is True
+
+    for bad_settle in (True, -1, 10001, "500"):
+        with pytest.raises(runner.DomguardError) as exc_info:
+            runner.run_check("https://example.com", settle_ms=bad_settle)  # type: ignore[arg-type]
+        assert exc_info.value.reason == "invalid_arguments"
 
 
 def test_run_diff_facts_mocked_payload() -> None:

@@ -1,4 +1,4 @@
-"""Hermes Agent plugin wrapping public MIT `mellow-sh/domguard` (v0.2.0)."""
+"""Hermes Agent plugin wrapping public MIT `mellow-sh/domguard` (v0.3.0)."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ class CheckParams(ToolParams):
         default=False,
         description=(
             "Allow external http(s) subresource requests during rendering (default false). "
-            "Hermes navigation policy gates the initial http(s) target URL; domguard v0.2.0 "
+            "Hermes navigation policy gates the initial http(s) target URL; domguard v0.3.0 "
             "blocks Service Workers, non-http(s) redirects, and redirects from public origins into "
             "loopback, RFC1918, or metadata IPs. When true, public external subresources bypass "
             "Hermes navigation policy."
@@ -85,6 +85,32 @@ class CheckParams(ToolParams):
     stress_rtl: bool = Field(
         default=False,
         description="Opt-in in-memory Arabic and mixed-LTR text stress pass (off by default, restored afterward).",
+    )
+    diff_rtl: bool = Field(
+        default=False,
+        description="Opt-in LTR-vs-RTL geometric mirroring differential check (restored afterward).",
+    )
+    check_agent_stability: bool = Field(
+        default=False,
+        description="Opt-in post-idle target drift, occlusion, and detachment probe.",
+    )
+    settle_ms: int = Field(
+        default=1500,
+        ge=0,
+        le=10000,
+        description="Post-idle wait in ms for check_agent_stability (0..10000).",
+    )
+    check_interactions: bool = Field(
+        default=False,
+        description="Opt-in guarded post-interaction accessibility and contrast probe (max 12 steps).",
+    )
+    check_dark: bool = Field(
+        default=False,
+        description="Opt-in dark-mode media emulation pass across viewports.",
+    )
+    check_mobile: bool = Field(
+        default=False,
+        description="Include 390x844 mobile viewport overflow and contrast pass.",
     )
     strict: bool = Field(
         default=False,
@@ -194,7 +220,7 @@ def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | To
     blocked redirects, leaked debug tokens, offline asset leaks, console/runtime errors, and
     optional baseline fact drops. Defaults to `allow_external=false` and `interactive=false`.
 
-    In `domguard` v0.2.0, Chromium contexts block Service Workers, manually validate every `3xx`
+    In `domguard` v0.3.0, Chromium contexts block Service Workers, manually validate every `3xx`
     redirect hop (`max_redirects=0`, blocking non-`http(s)` schemes, userinfo URLs, cross-origin
     hops when `allow_external=false`, and private/loopback/metadata destinations from public
     origins), return `403` for directory listings, and reject symlinks escaping `html_path.parent`
@@ -331,6 +357,12 @@ def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | To
             interactive=params.interactive,
             interactive_max_steps=params.interactive_max_steps,
             stress_rtl=params.stress_rtl,
+            diff_rtl=params.diff_rtl,
+            check_agent_stability=params.check_agent_stability,
+            settle_ms=params.settle_ms,
+            check_interactions=params.check_interactions,
+            check_dark=params.check_dark,
+            check_mobile=params.check_mobile,
             strict=params.strict,
             configured_bin=configured_bin,
             timeout_seconds=timeout_seconds,

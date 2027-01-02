@@ -12,7 +12,7 @@ import sys
 from typing import Any
 from urllib.parse import urlsplit
 
-PLUGIN_VERSION = "0.2.0"
+PLUGIN_VERSION = "0.3.0"
 MCP_PROTOCOL_VERSION = "2024-11-05"
 DEFAULT_TIMEOUT_SECONDS = 120
 MIN_TIMEOUT_SECONDS = 10
@@ -21,14 +21,17 @@ MAX_VIEWPORT_DIM = 16384
 MIN_INTERACTIVE_STEPS = 1
 MAX_INTERACTIVE_STEPS = 30
 DEFAULT_INTERACTIVE_STEPS = 8
+MIN_SETTLE_MS = 0
+MAX_SETTLE_MS = 10000
+DEFAULT_SETTLE_MS = 1500
 DEFAULT_VIEWPORTS: tuple[tuple[int, int], ...] = (
     (1440, 900),
     (1024, 768),
     (390, 844),
 )
 INSTALL_HINT = (
-    "Install domguard v0.2.2 with "
-    "`uv tool install git+https://github.com/mellow-sh/domguard.git@v0.2.2` "
+    "Install domguard v0.3.0 with "
+    "`uv tool install git+https://github.com/mellow-sh/domguard.git@v0.3.0` "
     "and `domguard install-browsers`, or set "
     "`plugins.entries.domguard.settings.domguard_bin`."
 )
@@ -413,6 +416,12 @@ def run_check(
     interactive: bool = False,
     interactive_max_steps: int = DEFAULT_INTERACTIVE_STEPS,
     stress_rtl: bool = False,
+    diff_rtl: bool = False,
+    check_agent_stability: bool = False,
+    settle_ms: int = DEFAULT_SETTLE_MS,
+    check_interactions: bool = False,
+    check_dark: bool = False,
+    check_mobile: bool = False,
     strict: bool = False,
     configured_bin: str | None = None,
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
@@ -429,6 +438,11 @@ def run_check(
             f"interactive_max_steps must be an integer between {MIN_INTERACTIVE_STEPS} and {MAX_INTERACTIVE_STEPS}.",
             reason="invalid_arguments",
         )
+    if not _is_strict_int(settle_ms) or not (MIN_SETTLE_MS <= settle_ms <= MAX_SETTLE_MS):
+        raise DomguardError(
+            f"settle_ms must be an integer between {MIN_SETTLE_MS} and {MAX_SETTLE_MS}.",
+            reason="invalid_arguments",
+        )
     resolved_viewports = parse_viewports(viewports, fallback=default_viewports)
     arguments: dict[str, Any] = {
         "target": target,
@@ -443,6 +457,17 @@ def run_check(
         arguments["interactive_max_steps"] = interactive_max_steps
     if stress_rtl:
         arguments["stress_rtl"] = True
+    if diff_rtl:
+        arguments["diff_rtl"] = True
+    if check_agent_stability:
+        arguments["check_agent_stability"] = True
+        arguments["settle_ms"] = settle_ms
+    if check_interactions:
+        arguments["check_interactions"] = True
+    if check_dark:
+        arguments["check_dark"] = True
+    if check_mobile:
+        arguments["check_mobile"] = True
     if entry_paths:
         arguments["entry_paths"] = list(entry_paths)
     if baseline:
