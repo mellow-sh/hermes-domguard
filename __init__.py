@@ -1,4 +1,4 @@
-"""Hermes Agent plugin wrapping public MIT `mellow-sh/domguard` (v0.3.0)."""
+"""Hermes Agent plugin wrapping public MIT `mellow-sh/domguard` (v0.3.1)."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ class CheckParams(ToolParams):
         default=False,
         description=(
             "Allow external http(s) subresource requests during rendering (default false). "
-            "Hermes navigation policy gates the initial http(s) target URL; domguard v0.3.0 "
+            "Hermes navigation policy gates the initial http(s) target URL; domguard v0.3.1 "
             "blocks Service Workers, non-http(s) redirects, and redirects from public origins into "
             "loopback, RFC1918, or metadata IPs. When true, public external subresources bypass "
             "Hermes navigation policy."
@@ -111,6 +111,10 @@ class CheckParams(ToolParams):
     check_mobile: bool = Field(
         default=False,
         description="Include 390x844 mobile viewport overflow and contrast pass.",
+    )
+    sweep_widths: bool = Field(
+        default=False,
+        description="Opt-in single-load critical viewport width and @media breakpoint overflow sweep.",
     )
     strict: bool = Field(
         default=False,
@@ -220,7 +224,7 @@ def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | To
     blocked redirects, leaked debug tokens, offline asset leaks, console/runtime errors, and
     optional baseline fact drops. Defaults to `allow_external=false` and `interactive=false`.
 
-    In `domguard` v0.3.0, Chromium contexts block Service Workers, manually validate every `3xx`
+    In `domguard` v0.3.1, Chromium contexts block Service Workers, manually validate every `3xx`
     redirect hop (`max_redirects=0`, blocking non-`http(s)` schemes, userinfo URLs, cross-origin
     hops when `allow_external=false`, and private/loopback/metadata destinations from public
     origins), return `403` for directory listings, and reject symlinks escaping `html_path.parent`
@@ -363,6 +367,7 @@ def domguard_check(ctx: ToolCall, params: CheckParams) -> dict[str, object] | To
             check_interactions=params.check_interactions,
             check_dark=params.check_dark,
             check_mobile=params.check_mobile,
+            sweep_widths=params.sweep_widths,
             strict=params.strict,
             configured_bin=configured_bin,
             timeout_seconds=timeout_seconds,

@@ -12,7 +12,7 @@ import sys
 from typing import Any
 from urllib.parse import urlsplit
 
-PLUGIN_VERSION = "0.3.0"
+PLUGIN_VERSION = "0.3.1"
 MCP_PROTOCOL_VERSION = "2024-11-05"
 DEFAULT_TIMEOUT_SECONDS = 120
 MIN_TIMEOUT_SECONDS = 10
@@ -30,8 +30,8 @@ DEFAULT_VIEWPORTS: tuple[tuple[int, int], ...] = (
     (390, 844),
 )
 INSTALL_HINT = (
-    "Install domguard v0.3.0 with "
-    "`uv tool install git+https://github.com/mellow-sh/domguard.git@v0.3.0` "
+    "Install domguard v0.3.1 with "
+    "`uv tool install git+https://github.com/mellow-sh/domguard.git@v0.3.1` "
     "and `domguard install-browsers`, or set "
     "`plugins.entries.domguard.settings.domguard_bin`."
 )
@@ -422,6 +422,7 @@ def run_check(
     check_interactions: bool = False,
     check_dark: bool = False,
     check_mobile: bool = False,
+    sweep_widths: bool = False,
     strict: bool = False,
     configured_bin: str | None = None,
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
@@ -468,6 +469,8 @@ def run_check(
         arguments["check_dark"] = True
     if check_mobile:
         arguments["check_mobile"] = True
+    if sweep_widths:
+        arguments["sweep_widths"] = True
     if entry_paths:
         arguments["entry_paths"] = list(entry_paths)
     if baseline:

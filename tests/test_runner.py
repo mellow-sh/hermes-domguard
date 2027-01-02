@@ -254,6 +254,7 @@ def test_run_check_mocked_jsonrpc_and_defaults() -> None:
     assert "check_interactions" not in msgs[2]["params"]["arguments"]
     assert "check_dark" not in msgs[2]["params"]["arguments"]
     assert "check_mobile" not in msgs[2]["params"]["arguments"]
+    assert "sweep_widths" not in msgs[2]["params"]["arguments"]
     assert msgs[2]["params"]["arguments"]["viewports"] == [[1440, 900], [1024, 768], [390, 844]]
 
     with (
@@ -271,6 +272,7 @@ def test_run_check_mocked_jsonrpc_and_defaults() -> None:
             check_interactions=True,
             check_dark=True,
             check_mobile=True,
+            sweep_widths=True,
         )
     msgs_int = [json.loads(line) for line in str(captured["kwargs"]["input"]).splitlines()]
     args_int = msgs_int[2]["params"]["arguments"]
@@ -283,6 +285,7 @@ def test_run_check_mocked_jsonrpc_and_defaults() -> None:
     assert args_int["check_interactions"] is True
     assert args_int["check_dark"] is True
     assert args_int["check_mobile"] is True
+    assert args_int["sweep_widths"] is True
 
     for bad_settle in (True, -1, 10001, "500"):
         with pytest.raises(runner.DomguardError) as exc_info:

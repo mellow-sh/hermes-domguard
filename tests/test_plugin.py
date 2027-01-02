@@ -28,7 +28,7 @@ def test_plugin_yaml_and_sdk_exports_match(plugin_module: types.ModuleType) -> N
     manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
 
     assert manifest["name"] == "domguard"
-    assert manifest["version"] == "0.3.0"
+    assert manifest["version"] == "0.3.1"
     assert manifest["manifest_version"] == 2
     assert manifest["requires_hermes"] == ">=1.1.0"
     assert manifest["provides_tools"] == ["domguard_check", "domguard_diff_facts"]
@@ -215,6 +215,7 @@ def test_domguard_check_enforces_read_write_and_entry_confinement(
                 check_interactions=True,
                 check_dark=True,
                 check_mobile=True,
+                sweep_widths=True,
             ),
         )
     assert res_int == {"ok": True}
@@ -227,6 +228,7 @@ def test_domguard_check_enforces_read_write_and_entry_confinement(
     assert mock_run.call_args.kwargs["check_interactions"] is True
     assert mock_run.call_args.kwargs["check_dark"] is True
     assert mock_run.call_args.kwargs["check_mobile"] is True
+    assert mock_run.call_args.kwargs["sweep_widths"] is True
 
     with patch.object(plugin_module.runner, "run_check") as mock_run:
         res_ent_file = plugin_module.domguard_check(
@@ -394,8 +396,10 @@ def test_live_plugin_tools_end_to_end(
             check_interactions=True,
             check_dark=True,
             check_mobile=True,
+            sweep_widths=True,
         ),
     )
     assert isinstance(v03_res, dict)
     assert v03_res["ok"] is True, v03_res
     assert "390x844" in v03_res["viewports"]
+    assert v03_res["metrics"]["baseline_table.html"]["viewports"]["1440x900"]["sweep_widths"]["reloads"] == 0
